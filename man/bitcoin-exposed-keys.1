@@ -1,0 +1,158 @@
+.\" SPDX-License-Identifier: MIT
+.TH BITCOIN-EXPOSED-KEYS 1 "December 2026" "Bitcoin Exposed Keys" "User Commands"
+.SH NAME
+bitcoin-exposed-keys \- index exposed Bitcoin public keys and confirmed balances
+.SH SYNOPSIS
+.B bitcoin-exposed-keys scan
+.RI [ options ]
+.br
+.B bitcoin-exposed-keys
+.RB { status | addresses | keys | observations | utxos }
+.RI [ options ]
+.br
+.B bitcoin-exposed-keys version
+.SH DESCRIPTION
+Read confirmed blocks from an archival Bitcoin Roots or Bitcoin Core node
+and index public-key evidence, related addresses, and unspent outputs in
+SQLite. A scan starts at genesis and resumes from the committed database
+tip. The index includes recorded scripts with zero balance.
+.PP
+Evidence covers standard legacy and SegWit forms, revealed redeem and witness
+scripts, bare multisig, and Taproot output and script-path keys. Key evidence
+can be associated with an output that also requires other keys or conditions.
+Balances refer to locking scripts and use integer satoshis.
+.SH COMMANDS
+.TP
+.B scan
+Update the SQLite database from the active chain. The default stopping point
+is the validated tip at startup. Rerunning the same command extends the
+database and can roll back a recent reorganization.
+.TP
+.B status
+Print a JSON object with the indexed network, genesis hash, committed tip
+height, hash, and time, and the retained reorganization floor.
+.TP
+.B addresses
+List exposed addresses ordered by confirmed balance, highest first.
+The output includes counts of unspent outputs and immature coinbase amounts.
+.TP
+.B keys
+List exposed x-coordinates in first-observed height order. An address filter
+includes keys linked by reuse.
+.TP
+.B observations
+List first on-chain evidence for each script, key encoding, and evidence kind.
+The address filter matches the script that contains the evidence.
+.TP
+.B utxos
+List confirmed unspent outputs newest first. Supply exactly one of
+.B -address
+or
+.BR -script .
+.TP
+.B version
+Print the executable version.
+.SH COMMON OPTIONS
+.TP
+.BI -db " path"
+SQLite database file. The default is
+.IR exposed-keys.sqlite .
+The scan creates or resumes it. Query commands open it read-only.
+.TP
+.B -help
+Show options for the selected command.
+.SH SCAN OPTIONS
+.TP
+.BI -rpc " URL"
+Node JSON-RPC URL. The default is http://127.0.0.1:8332.
+Use HTTPS or a loopback tunnel for a remote node.
+.TP
+.BI -cookie " path"
+RPC cookie file. The mainnet default is
+.IR ~/.bitcoin/.cookie .
+Use the node's cookie path for custom data directories and other networks.
+.TP
+.BI -chain " network"
+Require the reported network, for example main, test, testnet4, signet, or
+regtest.
+.TP
+.BI -transport " rpc|rest"
+Use authenticated RPC for raw blocks by default. Choose rest for binary block
+transfer from a loopback node with rest=1. Chain queries still use RPC.
+.TP
+.BI -end-height " height"
+Inclusive stop height. The default is the node height at startup.
+.TP
+.BI -batch " count"
+Blocks per atomic commit, from 1 to 64. The default is 8.
+.TP
+.BI -workers " count"
+Concurrent block fetches, from 1 to 32. The default is 4.
+.TP
+.BI -cache-mib " size"
+SQLite page cache size in MiB. The default is 256.
+.TP
+.BI -undo-depth " count"
+Recent blocks to retain for reorganization recovery. The default is 288.
+A fork below the database undo floor requires a fresh database.
+.SH QUERY OPTIONS
+.TP
+.BI -address " address"
+Match a canonical exposed address. With
+.BR utxos ,
+this resolves a script through the recorded exposure and reuse index.
+.TP
+.BI -x " hex"
+For
+.B keys
+or
+.BR observations ,
+match a 32-byte x-coordinate in hexadecimal.
+.TP
+.BI -script " hex"
+For
+.BR utxos ,
+match the exact locking script in hexadecimal, including scripts without
+a standard address.
+.TP
+.BI -min-sats " amount"
+For
+.BR addresses ,
+omit balances below this number of satoshis. The default is zero.
+.TP
+.BI -limit " count"
+Maximum list rows. The default is 100. Use 0 for all matching rows.
+.TP
+.BI -offset " count"
+Matching rows to skip. The default is zero.
+.SH OUTPUT
+List commands write one JSON array to standard output. Hashes and transaction
+IDs use the hexadecimal byte order displayed by bitcoin-cli. Errors and scan
+progress go to standard error. Use the command's exit status before consuming
+a partial list.
+.SH ENVIRONMENT
+.TP
+.B BITCOIN_RPC_USER
+RPC user name. Set together with
+.B BITCOIN_RPC_PASSWORD
+when using credentials instead of a cookie.
+.TP
+.B BITCOIN_RPC_PASSWORD
+RPC password for
+.BR BITCOIN_RPC_USER .
+.SH EXAMPLES
+.nf
+bitcoin-exposed-keys scan -chain main -db exposed.sqlite
+bitcoin-exposed-keys status -db exposed.sqlite
+bitcoin-exposed-keys addresses -db exposed.sqlite -min-sats 1 -limit 20
+.fi
+.SH SEE ALSO
+.BR bitcoind (1),
+.BR bitcoin-cli (1),
+.BR sqlite3 (1)
+.SH COPYRIGHT
+Copyright (C) 2026 by Plan-B foundation.
+.br
+Designed and maintained by Jaromil.
+.br
+Distributed under the MIT License.

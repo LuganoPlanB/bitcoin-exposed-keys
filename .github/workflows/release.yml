@@ -1,0 +1,71 @@
+name: Linux x86_64 release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Calculate the next version
+        id: semver
+        uses: ietf-tools/semver-action@46feaa27e7375da0e3d602721e9fb9573598b880 # v1.12.0
+        with:
+          token: ${{ github.token }}
+          branch: ${{ github.sha }}
+          fallbackTag: v0.0.0
+          tagFilter: '^v[0-9]+\.[0-9]+\.[0-9]+$'
+          noNewCommitBehavior: silent
+          noVersionBumpBehavior: silent
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Test
+        run: |
+          go test -race -count=1 ./...
+          go vet ./...
+          shellcheck install.sh scripts/package-linux.sh
+          groff -ww -Tascii -man man/bitcoin-exposed-keys.1 > /dev/null
+
+      - name: Build and verify the Linux package
+        if: steps.semver.outputs.next != ''
+        env:
+          VERSION: ${{ steps.semver.outputs.next }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends musl-tools
+          scripts/package-linux.sh "$VERSION" dist
+          cd dist
+          sha256sum -c bitcoin-exposed-keys-linux-x86_64.tar.gz.sha256
+
+      - name: Publish the release
+        if: steps.semver.outputs.next != ''
+        env:
+          VERSION: ${{ steps.semver.outputs.next }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$VERSION" --target "$GITHUB_SHA" --title "$VERSION" \
+            --generate-notes --latest \
+            dist/bitcoin-exposed-keys-linux-x86_64.tar.gz \
+            dist/bitcoin-exposed-keys-linux-x86_64.tar.gz.sha256 dist/install.sh

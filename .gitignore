@@ -1,0 +1,7 @@
+/exposed-keys
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+__pycache__/
+/bitcoin-exposed-keys
+/dist/
