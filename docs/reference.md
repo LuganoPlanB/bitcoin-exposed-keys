@@ -47,3 +47,9 @@ bitcoin-exposed-keys observations -db exposed-keys.sqlite -address "$address"
 Transaction IDs and block hashes are stored as wire-order BLOBs. The JSON commands display them in the same order as `bitcoin-cli`.
 
 See the [full schema](https://github.com/LuganoPlanB/bitcoin-exposed-keys/blob/main/schema.sql) and [repository documentation](https://github.com/LuganoPlanB/bitcoin-exposed-keys#sqlite-schema) for SQL examples and evidence position conventions.
+
+## PostgreSQL
+
+Use `export-to-pgsql` for a checkpoint in PostgreSQL with indexed address and
+txid lookups. The [PostgreSQL guide](./postgresql.md) covers CLI options, tables,
+hash byte order, and cursor pagination.

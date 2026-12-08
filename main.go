@@ -20,13 +20,14 @@ import (
 const usage = `Usage: bitcoin-exposed-keys <command> [options]
 
 Commands:
-  scan          Update a SQLite index from a Bitcoin Roots or Core node
-  status        Print the database checkpoint as a JSON object
-  addresses     List exposed addresses and their confirmed balances as JSON
-  keys          List unique exposed x-coordinates as JSON
-  observations  List first on-chain evidence per key, script and kind as JSON
-  utxos         List confirmed outpoints for an address or script as JSON
-  version       Print the version
+  scan             Update a SQLite index from a Bitcoin Roots or Core node
+  status           Print the database checkpoint as a JSON object
+  addresses        List exposed addresses and their confirmed balances as JSON
+  keys             List unique exposed x-coordinates as JSON
+  observations     List first on-chain evidence per key, script and kind as JSON
+  utxos            List confirmed outpoints for an address or script as JSON
+  export-to-pgsql  Bulk-export a SQLite checkpoint to PostgreSQL
+  version          Print the version
 
 Run bitcoin-exposed-keys <command> -help for command options.
 `
@@ -52,6 +53,8 @@ func run(ctx context.Context, args []string, out, errOut io.Writer) error {
 		return runScan(ctx, args[1:], errOut)
 	case "status", "addresses", "keys", "observations", "utxos":
 		return runQuery(ctx, args[0], args[1:], out, errOut)
+	case "export-to-pgsql":
+		return runPostgresExport(ctx, args[1:], errOut)
 	default:
 		if strings.HasPrefix(args[0], "-") {
 			return runScan(ctx, args, errOut) // Preserve the original scanner invocation.

@@ -10,6 +10,9 @@ bitcoin-exposed-keys \- index exposed Bitcoin public keys and confirmed balances
 .RB { status | addresses | keys | observations | utxos }
 .RI [ options ]
 .br
+.B bitcoin-exposed-keys export-to-pgsql
+.RI [ options ]
+.br
 .B bitcoin-exposed-keys version
 .SH DESCRIPTION
 Read confirmed blocks from an archival Bitcoin Roots or Bitcoin Core node
@@ -49,6 +52,12 @@ List confirmed unspent outputs newest first. Supply exactly one of
 .B -address
 or
 .BR -script .
+.TP
+.B export-to-pgsql
+Export one committed SQLite checkpoint to a new PostgreSQL schema.
+The export includes indexed address and transaction lookups and a stored
+balance table with a pagination index on satoshis and row ID. It uses a
+read-only SQLite snapshot and commits the target schema as a unit.
 .TP
 .B version
 Print the executable version.
@@ -125,11 +134,25 @@ Maximum list rows. The default is 100. Use 0 for all matching rows.
 .TP
 .BI -offset " count"
 Matching rows to skip. The default is zero.
+.SH POSTGRESQL EXPORT OPTIONS
+.TP
+.BI -dsn " connection"
+PostgreSQL connection string. Defaults to DATABASE_URL, then the
+PostgreSQL connection environment such as PGHOST, PGUSER and PGDATABASE.
+.TP
+.BI -schema " name"
+Name of a new destination schema. Defaults to bitcoin_exposed_keys.
+Choose a fresh schema name for each export. The connecting role needs
+CREATE on the destination database.
+.TP
+.B -exposed-only
+Copy only UTXOs for scripts with recorded exposure or key reuse. Both modes
+retain the same key observations and exposed balances.
 .SH OUTPUT
 List commands write one JSON array to standard output. Hashes and transaction
-IDs use the hexadecimal byte order displayed by bitcoin-cli. Errors and scan
-progress go to standard error. Use the command's exit status before consuming
-a partial list.
+IDs use the hexadecimal byte order displayed by bitcoin-cli. Errors and
+progress messages from scans and exports go to standard error. Use the
+command's exit status before consuming a partial list.
 .SH ENVIRONMENT
 .TP
 .B BITCOIN_RPC_USER
@@ -140,12 +163,21 @@ when using credentials instead of a cookie.
 .B BITCOIN_RPC_PASSWORD
 RPC password for
 .BR BITCOIN_RPC_USER .
+.TP
+.B DATABASE_URL
+Default PostgreSQL connection string for
+.BR export-to-pgsql .
+Standard PostgreSQL connection variables can also supply defaults.
 .SH EXAMPLES
 .nf
 bitcoin-exposed-keys scan -chain main -db exposed.sqlite
 bitcoin-exposed-keys status -db exposed.sqlite
 bitcoin-exposed-keys addresses -db exposed.sqlite -min-sats 1 -limit 20
+PGDATABASE=bitcoin_analytics bitcoin-exposed-keys export-to-pgsql -db exposed.sqlite
 .fi
+.PP
+The PostgreSQL guide covers tables, indexed lookups, and pagination at
+https://plan-b.foundation/bitcoin-exposed-keys/postgresql.html.
 .SH SEE ALSO
 .BR bitcoind (1),
 .BR bitcoin-cli (1),

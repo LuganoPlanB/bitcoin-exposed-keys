@@ -36,3 +36,4 @@ The scanner reads blocks from a fully synced archival Bitcoin Roots or Bitcoin C
 
 - [Scan guide](./scan.md) covers RPC setup, the first scan, and how to resume it.
 - [Reference](./reference.md) covers recognized scripts, JSON commands, and balance interpretation.
+- [PostgreSQL export](./postgresql.md) covers snapshots, address and txid lookups, and balance pagination.
