@@ -6,10 +6,12 @@ database includes observed scripts with zero balance, bare scripts without an
 address, the first evidence transaction for each relationship, and individual
 unspent outpoints. Amounts are exact integer satoshis.
 
+[Project documentation](https://plan-b.foundation/bitcoin-exposed-keys/)
+
 ## Install on Linux x86_64
 
 ```sh
-curl -fsSL https://github.com/LuganoPlanB/bitcoin-exposed-keys/releases/latest/download/install.sh | sh
+curl -fsSL https://plan-b.foundation/bitcoin-exposed-keys/install.sh | sh
 ```
 
 The installer verifies the release archive's SHA-256 checksum and installs the
@@ -245,6 +247,16 @@ musl Linux x86_64 build, and publishes the archive, checksum, and installer.
 Run `scripts/package-linux.sh v0.1.0 dist` to build the package locally using
 `musl-gcc`. Set `CC` and `MUSL_LICENSE` for a custom musl toolchain. Set
 `GO_LICENSE` if your Go distribution stores its license outside of `GOROOT`.
+
+## Documentation site
+
+Use Node.js 24 and run `npm ci` followed by `npm run docs:dev` for local edits.
+Run `npm run docs:build` and `npm run docs:preview` to review the production
+output, including `/bitcoin-exposed-keys/install.sh`. The build copies the
+repository's `install.sh` to the root of the Pages artifact.
+
+The [Pages workflow](.github/workflows/pages.yml) publishes site changes on
+`main`. GitHub Pages uses the **GitHub Actions** publishing source.
 
 ## License
 

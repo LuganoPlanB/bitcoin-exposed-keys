@@ -5,3 +5,6 @@
 __pycache__/
 /bitcoin-exposed-keys
 /dist/
+/node_modules/
+/docs/.vitepress/cache/
+/docs/.vitepress/dist/

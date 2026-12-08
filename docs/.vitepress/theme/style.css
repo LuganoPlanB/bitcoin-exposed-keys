@@ -1,0 +1,105 @@
+:root {
+  --vp-font-family-base: var(--planb-font-family);
+  --vp-c-bg: #fffefa;
+  --vp-c-bg-alt: #f5f6f7;
+  --vp-c-bg-soft: #f0f3f6;
+  --vp-c-text-1: var(--planb-color-brand-night);
+  --vp-c-text-2: #41546c;
+  --vp-c-divider: #d7dfe7;
+  --vp-c-brand-1: #245c96;
+  --vp-c-brand-2: #174879;
+  --vp-code-block-bg: var(--vp-c-bg-soft);
+  --vp-layout-max-width: 1152px;
+}
+
+:root.dark {
+  --vp-c-bg: #17191c;
+  --vp-c-bg-alt: #1d2024;
+  --vp-c-bg-soft: #21262c;
+  --vp-c-text-1: #ecf0f5;
+  --vp-c-text-2: #bcc7d4;
+  --vp-c-divider: #353d46;
+  --vp-c-brand-1: #9ac7f3;
+  --vp-c-brand-2: #b6d8fa;
+}
+
+body {
+  background: var(--vp-c-bg);
+  color: var(--vp-c-text-1);
+  font-family: var(--vp-font-family-base);
+}
+
+::selection {
+  background: color-mix(in srgb, var(--vp-c-brand-1) 23%, var(--vp-c-bg));
+  color: var(--vp-c-text-1);
+}
+
+:focus-visible {
+  outline: 2px solid var(--vp-c-brand-1);
+  outline-offset: 3px;
+}
+
+.vp-doc p, .vp-doc li {
+  max-inline-size: 72ch;
+}
+
+.overview .vp-doc h1 {
+  font-size: clamp(2.25rem, 6vw, 3.75rem);
+  line-height: 1.06;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+.overview .vp-doc h1::before {
+  display: block;
+  width: 3rem;
+  height: 3px;
+  margin-bottom: 1.25rem;
+  background: var(--planb-color-highlight);
+  content: '';
+}
+
+.overview .vp-doc h1 + p {
+  max-inline-size: 59ch;
+  margin-block: 1.25rem 0;
+  color: var(--vp-c-text-2);
+  font-size: 1.125rem;
+  line-height: 1.6;
+}
+
+.overview .install-command div[class*='language-'] {
+  margin-inline: 0;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
+}
+
+.overview .install-command div[class*='language-'] > button.copy {
+  opacity: 1;
+}
+
+.overview .install-command div[class*='language-'] > span.lang {
+  display: none;
+}
+
+.overview .install-command pre {
+  padding-right: 0;
+}
+
+.overview .install-command pre code {
+  padding-right: 3.75rem;
+}
+
+.overview .install-command pre code .line {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .overview .vp-doc h2 {
+    margin-top: 2rem;
+  }
+
+  .overview .install-command pre code {
+    padding-left: 1rem;
+  }
+}
