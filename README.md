@@ -224,6 +224,23 @@ ORDER BY o.height, o.position;
 An alias-only address has evidence on a different script. Join
 `key_aliases.key_id` to `key_observations.key_id` to trace it.
 
+## Export to PostgreSQL
+
+Export one committed SQLite checkpoint to a new schema in an existing
+PostgreSQL database. The export stores balances and builds indexes for
+address lookups, txid lookups, and pagination by satoshi amount.
+
+```sh
+PGDATABASE=bitcoin_analytics bitcoin-exposed-keys export-to-pgsql \
+  -db /path/to/exposed-keys.sqlite
+```
+
+Use `-schema` for a new snapshot name and `-exposed-only` for a smaller
+set of UTXOs that preserves exposure evidence and balances. The
+[PostgreSQL guide](https://plan-b.foundation/bitcoin-exposed-keys/postgresql.html)
+covers connection settings, the exported schema, refreshes, and SQL examples.
+The [guide source](docs/postgresql.md) is in this repository.
+
 ## Local fixtures
 
 `go test ./...` runs an offline chain fixture, including key templates,
@@ -236,6 +253,10 @@ rescan over JSON-RPC and binary REST.
 go build -trimpath -o bitcoin-exposed-keys .
 python3 tests/regtest.py ./bitcoin-exposed-keys /path/to/bitcoind /path/to/bitcoin-cli
 ```
+
+To run the PostgreSQL fixture, set `BITCOIN_EXPOSED_KEYS_TEST_PG_DSN` to a
+test database that permits schema creation, then run
+`go test -run TestPostgresExport -v ./...`.
 
 
 ## Release process

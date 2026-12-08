@@ -41,3 +41,4 @@ Use an SSD with space for all confirmed UTXOs, observed keys and their indexes. 
 For faster local block transfer, enable `rest=1` and add `-transport rest` to the scan command. RPC still supplies chain hashes and REST serves the binary blocks. Keep the REST interface local to a trusted network because it is unauthenticated.
 
 See the [reference](./reference.md) to interpret the database and query a committed snapshot.
+Use the [PostgreSQL export](./postgresql.md) to query a snapshot from PostgreSQL.

@@ -15,6 +15,7 @@ export default defineConfig({
     nav: [
       { text: 'Install', link: '/#install' },
       { text: 'Scan guide', link: '/scan', activeMatch: '^/scan' },
+      { text: 'PostgreSQL', link: '/postgresql', activeMatch: '^/postgresql' },
       { text: 'Reference', link: '/reference', activeMatch: '^/reference' },
     ],
     socialLinks: [{ icon: 'github', link: repository }],
