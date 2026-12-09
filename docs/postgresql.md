@@ -4,6 +4,9 @@ Use `export-to-pgsql` to take a queryable snapshot of a database created by
 `bitcoin-exposed-keys scan`. The export runs without a Bitcoin node and opens
 the SQLite file read-only. PostgreSQL 17 is covered by the integration fixture.
 
+For an index that updates directly in PostgreSQL and resumes scanning there,
+see the [direct PostgreSQL scan guide](./scan.md#scan-directly-into-postgresql).
+
 ## Connect and export
 
 Use an existing PostgreSQL database and a role with `CONNECT` and `CREATE`

@@ -21,6 +21,9 @@ import (
 //go:embed postgres_schema.sql
 var postgresSchema string
 
+//go:embed postgres_lookup_indexes.sql
+var postgresLookupIndexes string
+
 //go:embed postgres_indexes.sql
 var postgresIndexes string
 
@@ -49,9 +52,12 @@ func runPostgresExport(ctx context.Context, args []string, progress io.Writer) e
 	return options.run(ctx, progress)
 }
 
+func validPostgresSchema(name string) bool {
+	return strings.TrimSpace(name) != "" && len(name) <= 63 && !strings.ContainsRune(name, 0) && utf8.ValidString(name)
+}
+
 func (e postgresExport) run(ctx context.Context, progress io.Writer) error {
-	if strings.TrimSpace(e.schema) == "" || len(e.schema) > 63 ||
-		strings.ContainsRune(e.schema, 0) || !utf8.ValidString(e.schema) {
+	if !validPostgresSchema(e.schema) {
 		return fmt.Errorf("schema name must be nonempty UTF-8 of at most 63 bytes without NUL")
 	}
 	db, err := openQueryDB(ctx, e.path)
@@ -111,7 +117,7 @@ func (e postgresExport) run(ctx context.Context, progress io.Writer) error {
 		return fmt.Errorf("close SQLite snapshot: %w", err)
 	}
 	fmt.Fprintln(progress, "Building PostgreSQL balances and indexes")
-	if _, err := target.Exec(ctx, postgresIndexes); err != nil {
+	if _, err := target.Exec(ctx, postgresIndexes+postgresLookupIndexes); err != nil {
 		return fmt.Errorf("build PostgreSQL balances and indexes: %w", err)
 	}
 	if err := target.Commit(ctx); err != nil {

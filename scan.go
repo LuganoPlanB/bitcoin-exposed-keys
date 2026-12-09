@@ -1,11 +1,10 @@
 package main
 
 import (
-	"bytes"
 	"context"
-	"database/sql"
 	"fmt"
 	"log"
+	"strings"
 	"sync"
 	"time"
 
@@ -15,9 +14,9 @@ import (
 )
 
 type scanOptions struct {
-	path, network        string
-	end, window, workers int
-	undoDepth, cacheMiB  int
+	path, network, schema string
+	end, window, workers  int
+	undoDepth, cacheMiB   int
 }
 
 func addressNetwork(chain string) (*chaincfg.Params, error) {
@@ -73,7 +72,34 @@ func fetchWindow(ctx context.Context, c *rpcClient, start, count, workers int) s
 	return w
 }
 
-func matchingFork(ctx context.Context, c *rpcClient, db *sql.DB, cp checkpoint, nodeHeight int) (int, error) {
+type scanStore interface {
+	checkpoint(context.Context) (checkpoint, error)
+	blockHash(context.Context, int) (chainhash.Hash, error)
+	apply(context.Context, *rpcClient, checkpoint, scanWindow, int, *chaincfg.Params) (checkpoint, error)
+	rewind(context.Context, checkpoint, int) error
+	close()
+	label() string
+}
+
+func isPostgresURL(path string) bool {
+	return strings.HasPrefix(path, "postgres://") || strings.HasPrefix(path, "postgresql://")
+}
+
+func openScanStore(ctx context.Context, options scanOptions, network string, genesis chainhash.Hash) (scanStore, error) {
+	if isPostgresURL(options.path) {
+		return openPostgresScanner(ctx, options.path, options.schema, network, genesis)
+	}
+	if options.schema != "" {
+		return nil, fmt.Errorf("-schema requires a PostgreSQL -db URL")
+	}
+	db, err := openStore(ctx, options.path, options.cacheMiB, network, genesis)
+	if err != nil {
+		return nil, err
+	}
+	return &sqliteScanner{db: db, path: options.path}, nil
+}
+
+func matchingFork(ctx context.Context, c *rpcClient, db scanStore, cp checkpoint, nodeHeight int) (int, error) {
 	lo, hi := -1, min(cp.height, nodeHeight)
 	if hi < 0 {
 		return -1, nil
@@ -83,9 +109,8 @@ func matchingFork(ctx context.Context, c *rpcClient, db *sql.DB, cp checkpoint, 
 		if err != nil {
 			return false, err
 		}
-		var stored []byte
-		err = db.QueryRowContext(ctx, "SELECT hash FROM blocks WHERE height = ?", height).Scan(&stored)
-		return bytes.Equal(stored, hash[0][:]), err
+		stored, err := db.blockHash(ctx, height)
+		return stored == hash[0], err
 	}
 	// The common case is a matching tip, which needs a single call.
 	ok, err := matches(hi)
@@ -107,50 +132,30 @@ func matchingFork(ctx context.Context, c *rpcClient, db *sql.DB, cp checkpoint, 
 	return lo, nil
 }
 
-func applyWindow(ctx context.Context, c *rpcClient, db *sql.DB, cp checkpoint, w scanWindow, retainAfter int, net *chaincfg.Params) (checkpoint, error) {
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return cp, err
-	}
-	defer tx.Rollback()
-	current, err := readCheckpoint(ctx, tx)
-	if err != nil {
-		return cp, err
-	}
-	if current != cp || w.start != cp.height+1 {
+func windowCheckpoint(cp checkpoint, w scanWindow, retainAfter int) (checkpoint, error) {
+	if w.start != cp.height+1 {
 		return cp, fmt.Errorf("checkpoint changed during scan; retry with a single writer")
 	}
-	writer, err := prepareWriter(ctx, tx, net)
-	if err != nil {
-		return cp, err
-	}
-	end := w.start + len(w.blocks) - 1
-	floor := max(cp.floor, min(end, retainAfter))
 	parent := cp.hash
 	for i, block := range w.blocks {
-		height := w.start + i
 		if block.Header.PrevBlock != parent {
-			return cp, fmt.Errorf("noncontiguous active chain at height %d; rerun to reconcile", height)
-		}
-		if err := writer.applyBlock(height, block, height > floor); err != nil {
-			return cp, fmt.Errorf("index block %d: %w", height, err)
+			return cp, fmt.Errorf("noncontiguous active chain at height %d; rerun to reconcile", w.start+i)
 		}
 		parent = w.hashes[i]
 	}
-	active, err := c.hashes(ctx, end, 1)
+	end := w.start + len(w.blocks) - 1
+	return checkpoint{end, parent, max(cp.floor, min(end, retainAfter))}, nil
+}
+
+func confirmCheckpoint(ctx context.Context, c *rpcClient, cp checkpoint) error {
+	active, err := c.hashes(ctx, cp.height, 1)
 	if err != nil {
-		return cp, err
+		return err
 	}
-	if active[0] != parent {
-		return cp, fmt.Errorf("active chain changed at height %d; rerun to reconcile", end)
+	if active[0] != cp.hash {
+		return fmt.Errorf("active chain changed at height %d; rerun to reconcile", cp.height)
 	}
-	if err := refreshFloor(ctx, tx, floor); err != nil {
-		return cp, err
-	}
-	if err := tx.Commit(); err != nil {
-		return cp, err
-	}
-	return checkpoint{end, parent, floor}, nil
+	return nil
 }
 
 func scan(ctx context.Context, c *rpcClient, options scanOptions) error {
@@ -186,12 +191,12 @@ func scan(ctx context.Context, c *rpcClient, options scanOptions) error {
 	if err != nil {
 		return err
 	}
-	db, err := openStore(ctx, options.path, options.cacheMiB, info.Chain, genesis[0])
+	db, err := openScanStore(ctx, options, info.Chain, genesis[0])
 	if err != nil {
 		return err
 	}
-	defer db.Close()
-	cp, err := readCheckpoint(ctx, db)
+	defer db.close()
+	cp, err := db.checkpoint(ctx)
 	if err != nil {
 		return err
 	}
@@ -200,14 +205,14 @@ func scan(ctx context.Context, c *rpcClient, options scanOptions) error {
 		return err
 	}
 	if fork > target {
-		return fmt.Errorf("database already covers height %d on this chain; use a new file to scan through %d", fork, target)
+		return fmt.Errorf("database already covers height %d on this chain; use a different destination to scan through %d", fork, target)
 	}
 	if fork < cp.height {
 		log.Printf("rewinding heights %d to %d after a reorg", fork+1, cp.height)
-		if err := rewind(ctx, db, cp, fork); err != nil {
+		if err := db.rewind(ctx, cp, fork); err != nil {
 			return err
 		}
-		cp, err = readCheckpoint(ctx, db)
+		cp, err = db.checkpoint(ctx)
 		if err != nil {
 			return err
 		}
@@ -247,7 +252,7 @@ func scan(ctx context.Context, c *rpcClient, options scanOptions) error {
 		if end == target && w.hashes[len(w.hashes)-1] != anchor[0] {
 			return fmt.Errorf("target block changed while scanning; rerun to reconcile")
 		}
-		cp, err = applyWindow(ctx, c, db, cp, w, target-options.undoDepth, net)
+		cp, err = db.apply(ctx, c, cp, w, target-options.undoDepth, net)
 		if err != nil {
 			return err
 		}
@@ -266,6 +271,6 @@ func scan(ctx context.Context, c *rpcClient, options scanOptions) error {
 	if cp.height != target || cp.hash != anchor[0] || active[0] != cp.hash {
 		return fmt.Errorf("node tip snapshot changed; rerun to reconcile")
 	}
-	log.Printf("indexed through height %d (%s) in %s", cp.height, cp.hash, options.path)
+	log.Printf("indexed through height %d (%s) in %s", cp.height, cp.hash, db.label())
 	return nil
 }

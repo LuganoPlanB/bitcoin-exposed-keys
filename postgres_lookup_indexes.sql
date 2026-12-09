@@ -1,0 +1,12 @@
+ALTER TABLE blocks ADD PRIMARY KEY (height);
+CREATE UNIQUE INDEX blocks_hash_idx ON blocks (hash);
+ALTER TABLE public_keys ADD PRIMARY KEY (id);
+CREATE UNIQUE INDEX public_keys_x_idx ON public_keys (key_x);
+CREATE INDEX observations_key_idx ON key_observations (key_id);
+CREATE INDEX observations_address_idx ON key_observations (address) WHERE address IS NOT NULL;
+CREATE INDEX observations_txid_idx ON key_observations (txid);
+CREATE INDEX aliases_key_idx ON key_aliases (key_id);
+CREATE INDEX aliases_address_idx ON key_aliases (address);
+ALTER TABLE coins ADD PRIMARY KEY (txid, vout);
+CREATE INDEX coins_address_amount_idx ON coins (address, sats DESC, txid DESC, vout DESC) WHERE address IS NOT NULL;
+CREATE INDEX coins_amount_idx ON coins (sats DESC, txid DESC, vout DESC);

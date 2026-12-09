@@ -20,7 +20,7 @@ import (
 const usage = `Usage: bitcoin-exposed-keys <command> [options]
 
 Commands:
-  scan             Update a SQLite index from a Bitcoin Roots or Core node
+  scan             Index a Bitcoin Roots or Core node into SQLite or PostgreSQL
   status           Print the database checkpoint as a JSON object
   addresses        List exposed addresses and their confirmed balances as JSON
   keys             List unique exposed x-coordinates as JSON
@@ -68,7 +68,8 @@ func runScan(ctx context.Context, args []string, errOut io.Writer) error {
 	var rawURL, cookie, transport string
 	flags := flag.NewFlagSet("bitcoin-exposed-keys scan", flag.ContinueOnError)
 	flags.SetOutput(errOut)
-	flags.StringVar(&options.path, "db", "exposed-keys.sqlite", "output SQLite file, created or resumed")
+	flags.StringVar(&options.path, "db", "exposed-keys.sqlite", "SQLite path or PostgreSQL URL, created or resumed")
+	flags.StringVar(&options.schema, "schema", "", "PostgreSQL schema (default "+defaultPostgresScanSchema+")")
 	flags.StringVar(&options.network, "chain", "", "require this chain name (e.g. main, signet, regtest)")
 	flags.IntVar(&options.end, "end-height", -1, "inclusive stop height (-1 uses the node height at startup)")
 	flags.IntVar(&options.window, "batch", 8, "blocks per atomic commit and hash batch (1–64)")

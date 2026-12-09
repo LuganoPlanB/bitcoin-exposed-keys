@@ -241,6 +241,21 @@ set of UTXOs that preserves exposure evidence and balances. The
 covers connection settings, the exported schema, refreshes, and SQL examples.
 The [guide source](docs/postgresql.md) is in this repository.
 
+### Scan directly into PostgreSQL
+
+Pass a PostgreSQL URL as `-db` to skip the local SQLite database. For example,
+connect over a local PostgreSQL socket using your normal client credentials.
+
+```sh
+bitcoin-exposed-keys scan -chain main -db 'postgresql:///bitcoin_analytics'
+```
+
+The CLI creates a scanner schema named `bitcoin_exposed_keys_live` by default.
+Use `-schema` to select another name. A fresh schema starts at genesis. After
+Ctrl-C, rerun with the same database and schema to resume from the last
+committed batch. See the [direct scan guide](docs/scan.md#scan-directly-into-postgresql)
+for permissions, status and query examples.
+
 ## Local fixtures
 
 `go test ./...` runs an offline chain fixture, including key templates,
@@ -254,9 +269,9 @@ go build -trimpath -o bitcoin-exposed-keys .
 python3 tests/regtest.py ./bitcoin-exposed-keys /path/to/bitcoind /path/to/bitcoin-cli
 ```
 
-To run the PostgreSQL fixture, set `BITCOIN_EXPOSED_KEYS_TEST_PG_DSN` to a
-test database that permits schema creation, then run
-`go test -run TestPostgresExport -v ./...`.
+To run the PostgreSQL fixtures, set `BITCOIN_EXPOSED_KEYS_TEST_PG_DSN` to a
+`postgresql://` URL for a test database that permits schema creation, then
+run `go test -run TestPostgres -v ./...`.
 
 
 ## Release process

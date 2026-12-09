@@ -27,7 +27,7 @@ Balances refer to locking scripts and use integer satoshis.
 .SH COMMANDS
 .TP
 .B scan
-Update the SQLite database from the active chain. The default stopping point
+Update SQLite or PostgreSQL from the active chain. The default stopping point
 is the validated tip at startup. Rerunning the same command extends the
 database and can roll back a recent reorganization.
 .TP
@@ -64,9 +64,10 @@ Print the executable version.
 .SH COMMON OPTIONS
 .TP
 .BI -db " path"
-SQLite database file. The default is
+SQLite database file for scans, queries, and exports. The default is
 .IR exposed-keys.sqlite .
-The scan creates or resumes it. Query commands open it read-only.
+With scan, a postgres:// or postgresql:// URL selects PostgreSQL.
+Query commands open the SQLite database read-only.
 .TP
 .B -help
 Show options for the selected command.
@@ -99,7 +100,12 @@ Blocks per atomic commit, from 1 to 64. The default is 8.
 Concurrent block fetches, from 1 to 32. The default is 4.
 .TP
 .BI -cache-mib " size"
-SQLite page cache size in MiB. The default is 256.
+SQLite page cache size in MiB. The default is 256. Used only with SQLite.
+.TP
+.BI -schema " name"
+PostgreSQL schema to create or resume when scanning. Defaults to
+bitcoin_exposed_keys_live. The role needs CREATE and TEMPORARY on the
+destination database.
 .TP
 .BI -undo-depth " count"
 Recent blocks to retain for reorganization recovery. The default is 288.
@@ -171,6 +177,7 @@ Standard PostgreSQL connection variables can also supply defaults.
 .SH EXAMPLES
 .nf
 bitcoin-exposed-keys scan -chain main -db exposed.sqlite
+bitcoin-exposed-keys scan -chain main -db postgresql:///bitcoin_analytics
 bitcoin-exposed-keys status -db exposed.sqlite
 bitcoin-exposed-keys addresses -db exposed.sqlite -min-sats 1 -limit 20
 PGDATABASE=bitcoin_analytics bitcoin-exposed-keys export-to-pgsql -db exposed.sqlite

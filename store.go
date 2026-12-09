@@ -111,6 +111,8 @@ func readCheckpoint(ctx context.Context, db queryRower) (checkpoint, error) {
 }
 
 type batchWriter struct {
+	height         int
+	keepUndo       bool
 	ctx            context.Context
 	net            *chaincfg.Params
 	plainAdd       *sql.Stmt
@@ -226,72 +228,47 @@ func (w *batchWriter) matchFunding(script []byte, height int) error {
 	return err
 }
 
-func (w *batchWriter) applyBlock(height int, block *wire.MsgBlock, keepUndo bool) error {
-	hash := block.BlockHash()
-	// These exact mainnet blocks historically overwrote an existing coinbase.
-	overwriteCoinbase := w.net == &chaincfg.MainNetParams &&
-		((height == 91842 && hash.String() == "00000000000a4d0a398161ffc163c503763b1f4360639393e0e4c8e300e0caec") ||
-			(height == 91880 && hash.String() == "00000000000743f190a18c5577a3c2d2a1f610ae9601ac046a38084ccb7cd721"))
-	for index, tx := range block.Transactions {
-		txid := tx.TxHash()
-		var keyErr error
-		collector := func(script []byte, position int) collectKey {
-			return func(match keyMatch) {
-				if keyErr == nil {
-					keyErr = w.record(script, match, height, txid, position)
-				}
-			}
-		}
-		coinbase := index == 0
-		if !coinbase {
-			for vin, in := range tx.TxIn {
-				p := in.PreviousOutPoint
-				var previous coin
-				err := w.spend.QueryRowContext(w.ctx, p.Hash[:], p.Index).Scan(
-					&previous.script, &previous.sats, &previous.height, &previous.coinbase)
-				if err != nil {
-					return fmt.Errorf("spend %s:%d: %w", p.Hash, p.Index, err)
-				}
-				if keepUndo && previous.height != height {
-					if err := w.captureUndo(height, p, &previous); err != nil {
-						return err
-					}
-				}
-				spendKeys(previous.script, in, collector(previous.script, vin))
-			}
-		}
-		for vout, out := range tx.TxOut {
-			outputKeys(out.PkScript, collector(out.PkScript, vout))
-			if height == 0 || unspendable(out.PkScript) {
-				continue
-			}
-			p := wire.OutPoint{Hash: txid, Index: uint32(vout)}
-			var previous *coin
-			if overwriteCoinbase && coinbase {
-				var old coin
-				err := w.spend.QueryRowContext(w.ctx, txid[:], vout).Scan(&old.script, &old.sats, &old.height, &old.coinbase)
-				if err == nil {
-					previous = &old
-				} else if !errors.Is(err, sql.ErrNoRows) {
-					return err
-				}
-			}
-			if keepUndo {
-				if err := w.captureUndo(height, p, previous); err != nil {
-					return err
-				}
-			}
-			if _, err := w.plainAdd.ExecContext(w.ctx, txid[:], vout, nonNullScript(out.PkScript), out.Value, height, coinbase); err != nil {
-				return fmt.Errorf("add %s:%d: %w", txid, vout, err)
-			}
-			if err := w.matchFunding(out.PkScript, height); err != nil {
-				return err
-			}
-		}
-		if keyErr != nil {
-			return fmt.Errorf("record key exposure in %s: %w", txid, keyErr)
+func (w *batchWriter) spendCoin(p wire.OutPoint) (coin, error) {
+	var previous coin
+	err := w.spend.QueryRowContext(w.ctx, p.Hash[:], p.Index).Scan(
+		&previous.script, &previous.sats, &previous.height, &previous.coinbase)
+	if err != nil {
+		return coin{}, err
+	}
+	if w.keepUndo && previous.height != w.height {
+		err = w.captureUndo(w.height, p, &previous)
+	}
+	return previous, err
+}
+
+func (w *batchWriter) addCoin(p wire.OutPoint, c coin, overwrite bool) error {
+	var previous *coin
+	if overwrite {
+		var old coin
+		err := w.spend.QueryRowContext(w.ctx, p.Hash[:], p.Index).Scan(&old.script, &old.sats, &old.height, &old.coinbase)
+		if err == nil {
+			previous = &old
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			return err
 		}
 	}
+	if w.keepUndo {
+		if err := w.captureUndo(w.height, p, previous); err != nil {
+			return err
+		}
+	}
+	if _, err := w.plainAdd.ExecContext(w.ctx, p.Hash[:], p.Index, c.script, c.sats, c.height, c.coinbase); err != nil {
+		return err
+	}
+	return w.matchFunding(c.script, c.height)
+}
+
+func (w *batchWriter) applyBlock(height int, block *wire.MsgBlock, keepUndo bool) error {
+	w.height, w.keepUndo = height, keepUndo
+	if err := walkBlock(height, block, w.net, w); err != nil {
+		return err
+	}
+	hash := block.BlockHash()
 	_, err := w.addBlock.ExecContext(w.ctx, height, hash[:], block.Header.Timestamp.Unix())
 	return err
 }
@@ -337,4 +314,67 @@ func rewind(ctx context.Context, db *sql.DB, tip checkpoint, fork int) error {
 		}
 	}
 	return tx.Commit()
+}
+
+type sqliteScanner struct {
+	db   *sql.DB
+	path string
+}
+
+func (s *sqliteScanner) close()        { s.db.Close() }
+func (s *sqliteScanner) label() string { return s.path }
+
+func (s *sqliteScanner) checkpoint(ctx context.Context) (checkpoint, error) {
+	return readCheckpoint(ctx, s.db)
+}
+
+func (s *sqliteScanner) blockHash(ctx context.Context, height int) (chainhash.Hash, error) {
+	var hash chainhash.Hash
+	var stored []byte
+	err := s.db.QueryRowContext(ctx, "SELECT hash FROM blocks WHERE height = ?", height).Scan(&stored)
+	copy(hash[:], stored)
+	return hash, err
+}
+
+func (s *sqliteScanner) rewind(ctx context.Context, tip checkpoint, fork int) error {
+	return rewind(ctx, s.db, tip, fork)
+}
+
+func (s *sqliteScanner) apply(ctx context.Context, c *rpcClient, cp checkpoint, w scanWindow, retainAfter int, net *chaincfg.Params) (checkpoint, error) {
+	next, err := windowCheckpoint(cp, w, retainAfter)
+	if err != nil {
+		return cp, err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return cp, err
+	}
+	defer tx.Rollback()
+	current, err := readCheckpoint(ctx, tx)
+	if err != nil {
+		return cp, err
+	}
+	if current != cp {
+		return cp, fmt.Errorf("checkpoint changed during scan; retry with a single writer")
+	}
+	writer, err := prepareWriter(ctx, tx, net)
+	if err != nil {
+		return cp, err
+	}
+	for i, block := range w.blocks {
+		height := w.start + i
+		if err := writer.applyBlock(height, block, height > next.floor); err != nil {
+			return cp, fmt.Errorf("index block %d: %w", height, err)
+		}
+	}
+	if err := confirmCheckpoint(ctx, c, next); err != nil {
+		return cp, err
+	}
+	if err := refreshFloor(ctx, tx, next.floor); err != nil {
+		return cp, err
+	}
+	if err := tx.Commit(); err != nil {
+		return cp, err
+	}
+	return next, nil
 }
